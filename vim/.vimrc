@@ -7,9 +7,30 @@ set shm+=I
 set number
 
 " Make file folding persistent
-set viewoptions=folds,cursor,curdir
-autocmd BufWinLeave * mkview
-autocmd BufWinEnter * silent loadview
+set viewoptions=folds,cursor
+
+function! s:UseBufferDirectory()
+  if &buftype ==# '' && !empty(bufname())
+    let directory = expand('%:p:h')
+    if isdirectory(directory)
+      execute 'lcd' fnameescape(directory)
+    endif
+  endif
+endfunction
+
+augroup persistent_views
+  autocmd!
+  autocmd BufEnter * call s:UseBufferDirectory()
+  autocmd BufWinLeave * if &buftype ==# '' && !empty(bufname()) | mkview | endif
+  autocmd BufWinEnter * if &buftype ==# '' && !empty(bufname())
+        \ | try
+        \ | silent loadview
+        \ | catch /^Vim\%((\a\+)\)\=:E484:/
+        \ | finally
+        \ | call s:UseBufferDirectory()
+        \ | endtry
+        \ | endif
+augroup END
 
 " Change tabSize to 2
 filetype plugin indent on
@@ -21,17 +42,10 @@ set softtabstop=2
 " Make Vim more useful
 set nocompatible
 
-" Enable syntax and plugins (for netrw)
-syntax enable
-filetype plugin on
-
 " Provide tab-completion for file-related tasks
 set path+=**
 
 " Display matching files on tab
-set wildmenu
-
-" Enhance command-line completion
 set wildmenu
 
 " Optimize for fast terminal connections
@@ -92,9 +106,6 @@ set colorcolumn=80
 " Hard wrap text at 80 chars
 set textwidth=80
 
-" Set the directory of the current file as path
-autocmd BufEnter * lcd %:p:h
-
 " Show the filename in the window titlebar
 set title
 
@@ -119,13 +130,6 @@ vnoremap = =gv
 command W w
 command Wq wq
 command Q q
-
-" Enable file type detection
-filetype on
-" Treat .json files as .js
-" autocmd BufNewFile,BufRead *.json setfiletype json syntax=javascript
-" Treat .md files as Markdown
-" autocmd BufNewFile,BufRead *.md setlocal filetype=markdown
 
 " Use ctrl+shift+6 as a "caps lock" toggle
 " Execute 'lnoremap x X' and 'lnoremap X x' for each letter a-z.
@@ -159,10 +163,15 @@ endif
 
 
 " Install Plug if not installed
-let data_dir = has('nvim') ? stdpath('data') . '/s' : '~/.vim'
-if empty(glob(data_dir . '/autoload/plug.vim'))
-  silent execute '!curl -fLo '.data_dir.'/autoload/plug.vim --create-dirs  https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim'
-  autocmd VimEnter * PlugInstall --sync | source $MYVIMRC
+let s:bootstrap_plug = empty(globpath(&runtimepath, 'autoload/plug.vim'))
+if s:bootstrap_plug
+  let s:plug_dir = has('nvim') ? stdpath('data') . '/site' : expand('~/.vim')
+  silent execute '!curl --create-dirs -fLo ' . shellescape(s:plug_dir . '/autoload/plug.vim') . ' https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim'
+  if v:shell_error
+    echoerr 'Could not download vim-plug'
+    finish
+  endif
+  autocmd VimEnter * ++once PlugInstall --sync | source $MYVIMRC
 endif
 
 " INSTALL PLUGINS
@@ -194,23 +203,14 @@ Plug 'PeterRincker/vim-searchlight'
 
 call plug#end()
 
-
-
-
 " PLUGIN DEPENDENT
 
 " Set theme
 syntax on
-colorscheme monokai-pro
-
-" Increase color contrast for comments (make them green)
-hi Comment ctermfg=34
-
-" Toggle nerdtree
-map <C-n> :NERDTreeTabsToggle<CR>
-
-" Find currently opened file in nerdtree
-map <C-s> :NERDTreeFind<CR>
+if !s:bootstrap_plug
+  colorscheme monokai-pro
+  hi Comment ctermfg=34
+endif
 
 " Disable folding in .md files
 let g:vim_markdown_folding_disabled = 1
@@ -239,16 +239,19 @@ autocmd FileType markdown highlight htmlH1 cterm=none ctermfg=220
 " Enable spell checker on read only files
 let g:enable_spelunker_vim_on_readonly = 1
 
-" Detect large files (over 40kb)
-let g:LargeFile = 40 * 1024
+" Use native spelling instead of Spelunker for files over 40 KiB
 augroup LargeFile
- autocmd BufReadPre * let f=getfsize(expand("<afile>")) | if f > g:LargeFile || f == -2 | call LargeFile() | endif
+  autocmd!
+  autocmd BufReadPre * call s:DetectLargeFile(expand('<afile>'))
+  autocmd BufEnter,WinEnter * let &l:spell = get(b:, 'use_builtin_spell', 0)
 augroup END
 
-" Use default spell checker for large files
-function LargeFile()
- let g:enable_spelunker_vim = 0
- set spell
+function! s:DetectLargeFile(filename)
+  let size = getfsize(a:filename)
+  let b:use_builtin_spell = size > 40 * 1024 || size == -2
+  if b:use_builtin_spell
+    let b:enable_spelunker_vim = 0
+  endif
 endfunction
 
 " Make `listchars` grey instead of red
