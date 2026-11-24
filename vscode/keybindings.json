@@ -479,7 +479,17 @@
   {
     "key": "cmd+t",
     "command": "workbench.action.terminal.new",
-    "when": "terminalFocus && terminalHasBeenCreated"
+    "when": "!isSessionsWindow && terminalFocus && terminalHasBeenCreated"
+  },
+  {
+    "key": "cmd+t",
+    "command": "workbench.action.terminal.newWithCwd",
+    "when": "isSessionsWindow && terminalFocus"
+  },
+  {
+    "key": "cmd+t",
+    "command": "-sessions.chatCompositeBar.addChat",
+    "when": "isSessionsWindow && sessionIsCreated && sessionSupportsMultipleChats && !editorAreaFocus && !isAuxiliaryWindow && !sessionIsArchived && !sessionItem.isMultiSelection"
   },
   {
     "key": "ctrl+shift+`",
@@ -489,7 +499,7 @@
   {
     "key": "cmd+w",
     "command": "workbench.action.terminal.kill",
-    "when": "terminalFocus && terminalHasBeenCreated"
+    "when": "terminalFocus"
   },
   {
     "key": "ctrl+cmd+down",
@@ -538,7 +548,17 @@
   {
     "key": "alt+d",
     "command": "workbench.action.terminal.toggleTerminal",
-    "when": "terminal.active"
+    "when": "!isSessionsWindow"
+  },
+  {
+    "key": "alt+d",
+    "command": "workbench.action.terminal.focus",
+    "when": "isSessionsWindow"
+  },
+  {
+    "key": "alt+d",
+    "command": "workbench.action.togglePanel",
+    "when": "isSessionsWindow && panelVisible && activePanel == terminal"
   },
   {
     "key": "ctrl+`",
@@ -639,6 +659,11 @@
     "command": "-workbench.action.previousEditor"
   },
   {
+    "key": "shift+cmd+[",
+    "command": "-sessions.chatCompositeBar.navigatePreviousChat",
+    "when": "isSessionsWindow && sessionHasMultipleOpenChats && !editorAreaFocus && !isAuxiliaryWindow"
+  },
+  {
     "key": "shift+cmd+]",
     "command": "workbench.action.nextEditor",
     "when": "!isWeb"
@@ -646,6 +671,11 @@
   {
     "key": "shift+cmd+]",
     "command": "-workbench.action.nextEditor"
+  },
+  {
+    "key": "shift+cmd+]",
+    "command": "-sessions.chatCompositeBar.navigateNextChat",
+    "when": "isSessionsWindow && sessionHasMultipleOpenChats && !editorAreaFocus && !isAuxiliaryWindow"
   },
   {
     "key": "alt+a",
