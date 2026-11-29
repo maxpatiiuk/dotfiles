@@ -168,13 +168,8 @@ mkdir -p "${HOME}/.copilot"
 ln -s "${PWD}/copilot/copilot-instructions.md" "${HOME}/.copilot/copilot-instructions.md"
 
 # I'm opening VSCode on the web
-echo 🔵 Linking VS Code web server launchctl .plist file
-mkdir -p ~/Library/LaunchAgents/
-plutil -lint ~/g/dotfiles/scripts/uk.patii.max.vscode-serve-web.plist
-ln -sf ~/g/dotfiles/scripts/uk.patii.max.vscode-serve-web.plist ~/Library/LaunchAgents/
-launchctl bootout "gui/$(id -u)/uk.patii.max.vscode-serve-web" 2>/dev/null || true
-launchctl enable "gui/$(id -u)/uk.patii.max.vscode-serve-web"
-launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/uk.patii.max.vscode-serve-web.plist
+echo 🔵 Preparing and activating patched VS Code
+npm --prefix "${PWD}/vscode/patches" run activate
 
 if [ "${USER}" = "mak13180" ]; then
   # Run as root

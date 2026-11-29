@@ -1,0 +1,136 @@
+function derive(owner, fn) {
+  return { get: typeof fn === 'function' ? fn : owner };
+}
+class RenamedService {
+  constructor(models) {
+    this.chatModels = derive(this, () => models),
+    this.requestInProgressObs = derive(() => false);
+  }
+}
+
+const defaultPolicy = { autoRestore: true, initialDelayMs: 1000, maxDelayMs: 30000, maxAttempts: 10 };
+class Protocol {
+  constructor(address, factory, options) {
+    this._reconnectPolicy = options?.reconnectPolicy ?? defaultPolicy;
+    this.options = options;
+    this.accelerations = 0;
+  }
+  reconnectNow() { this.accelerations++; }
+  _scheduleReconnect() {}
+}
+class RemoteService {
+  constructor(remoteAgentService, instantiationService, logService) {
+    this._remoteAgentService = remoteAgentService;
+    this._logService = logService;
+    this.disposables = [];
+    const connection = this._remoteAgentService.getConnection();
+    if (!connection) {
+      return;
+    }
+    this._protocolClient = this._register(instantiationService.createInstance(Protocol, 'remote', () => {}, { clientInfo: 'fixture' }));
+  }
+  _register(disposable) { this.disposables.push(disposable); return disposable; }
+  _connect() {}
+  startAgentHost() {}
+  dispose() { for (const disposable of this.disposables) disposable.dispose?.(); }
+}
+globalThis.createService = models => new RenamedService(models);
+globalThis.createRemoteService = (connection, logService) => new RemoteService(
+  { getConnection: () => connection },
+  { createInstance: (ctor, ...args) => new ctor(...args) },
+  logService
+);
+globalThis.createOtherClient = () => new Protocol('other', () => {}, {});
+
+function configurationTargetToString(target) {
+  switch (target) {
+    case 4: return 'USER_REMOTE';
+    case 6: return 'WORKSPACE_FOLDER';
+    case 8: return 'MEMORY';
+  }
+}
+class ChatView {
+  constructor(configurationService) {
+    this.configurationService = configurationService;
+    this.sessionsViewerOrientationConfiguration = configurationService.getValue('chat.viewSessions.orientation');
+    this.layouts = 0;
+  }
+  updateConfiguredSessionsViewerOrientation(orientation) {
+    this.doUpdateConfiguredSessionsViewerOrientation(orientation, { updateConfiguration: true, layout: true });
+  }
+  doUpdateConfiguredSessionsViewerOrientation(orientation, options) {
+    const old = this.sessionsViewerOrientationConfiguration;
+    const validated = orientation === 'stacked' || orientation === 'sideBySide' ? orientation : 'sideBySide';
+    this.sessionsViewerOrientationConfiguration = validated;
+    if (old === validated) return;
+    if (options.updateConfiguration) {
+      this.configurationService.updateValue('chat.viewSessions.orientation', validated);
+    }
+    if (options.layout) this.relayout();
+  }
+  relayout() { this.layouts++; }
+}
+globalThis.createChatView = configurationService => new ChatView(configurationService);
+
+class FindController {
+  constructor(storage) {
+    this._storageService = storage;
+    this._state = { matchCase: false, isRegex: false };
+    this.loadQueryState();
+  }
+  loadQueryState() {
+    this._state = {
+      matchCase: this._storageService.getBoolean('editor.matchCase', 1, this._state.matchCase),
+      isRegex: this._storageService.getBoolean('editor.isRegex', 1, this._state.isRegex)
+    };
+  }
+  changeModel() {
+    this._state = {
+      matchCase: this._storageService.getBoolean('editor.matchCase', 1, false),
+      isRegex: this._storageService.getBoolean('editor.isRegex', 1, !1)
+    };
+  }
+  saveQueryState() {}
+}
+class SearchView {
+  constructor(state) { this.viewletState = state; }
+  createSearchWidget() {
+    return {
+      regex: this.viewletState.query?.regex === true,
+      caseSensitive: this.viewletState.query?.caseSensitive === !0,
+      wholeWords: this.viewletState.query?.wholeWords === true
+    };
+  }
+  saveState() {}
+}
+class ProblemsView {
+  constructor(state) {
+    this.panelState = state;
+    this.filters = { activeFile: !!this.panelState.activeFile };
+  }
+}
+const chatContainerId = 'workbench.panel.chat';
+const Markers = { MARKERS_CONTAINER_ID: 'workbench.panel.markers' };
+globalThis.locations = {};
+const registry = {
+  registerViewContainer(options, location) { globalThis.locations[options.id] = location; }
+};
+registry.registerViewContainer({ id: chatContainerId }, 2, { isDefault: true });
+registry.registerViewContainer({ id: Markers.MARKERS_CONTAINER_ID }, 1, { doNotRegisterOpenCommand: true });
+globalThis.createFind = storage => new FindController(storage);
+globalThis.createSearch = state => new SearchView(state).createSearchWidget();
+globalThis.createProblems = state => new ProblemsView(state);
+
+class ViewDescriptorService {
+  constructor(saved, isSessionsWindow = false) {
+    this.saved = saved;
+    this.isSessionsWindow = isSessionsWindow;
+    this.migrateToViewsCustomizationsStorage();
+    this.viewContainersCustomLocations = new Map(Object.entries(this.viewCustomizations.viewContainerLocations ?? {}));
+  }
+  migrateToViewsCustomizationsStorage() {}
+  getStoredViewCustomizationsValue() { return this.saved ?? '{}'; }
+  get viewCustomizations() { return JSON.parse(this.getStoredViewCustomizationsValue()); }
+  set viewCustomizations(value) { this.saved = JSON.stringify(value); }
+}
+globalThis.createViews = (saved, sessions) => new ViewDescriptorService(saved, sessions);

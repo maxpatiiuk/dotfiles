@@ -17,9 +17,9 @@
   "devDependencies": {
     "@maxpatiiuk/prettier-config": "^2.0.0",
     "husky": "^9.1.6",
-    "lint-staged": "^15.2.10"
+    "lint-staged": "^15.2.10",
+    "prettier": "^3.10.1"
   },
-  "prettier": "@maxpatiiuk/prettier-config",
   "workspaces": [
     "npm/*"
   ],

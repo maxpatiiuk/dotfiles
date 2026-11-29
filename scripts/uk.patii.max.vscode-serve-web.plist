@@ -12,6 +12,8 @@
       <string>-c</string>
       <string>
         mkdir -p "$HOME/.local/state" &amp;&amp;
+        export VSCODE_PORTABLE="$HOME/Documents/code/code-portable-data" &amp;&amp;
+        export VSCODE_CLI_UPDATE_URL=http://127.0.0.1:48010 &amp;&amp;
         exec code serve-web \
         --connection-token-file "$HOME/.ssh/vscode-serve-web-token" \
         --accept-server-license-terms --port 48000 \
@@ -20,11 +22,11 @@
       </string>
     </array>
     <key>RunAtLoad</key>
-    <true/>
+    <true />
     <key>KeepAlive</key>
     <dict>
       <key>SuccessfulExit</key>
-      <false/>
+      <false />
     </dict>
     <key>ThrottleInterval</key>
     <integer>10</integer>

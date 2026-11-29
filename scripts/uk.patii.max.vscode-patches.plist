@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>uk.patii.max.vscode-patches</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/bin/zsh</string>
+      <string>-c</string>
+      <string>
+        mkdir -p "$HOME/.local/state" &amp;&amp;
+        exec /opt/homebrew/opt/node@24/bin/node \
+        "$HOME/g/dotfiles/vscode/patches/src/server.ts" \
+        --port 48010 \
+        --data-dir "$HOME/.cache/vscode-patches-primary-__PATCH_REVISION__" \
+        &gt;&gt; "$HOME/.local/state/vscode-patches.log" \
+        2&gt;&gt; "$HOME/.local/state/vscode-patches.error.log"
+      </string>
+    </array>
+    <key>RunAtLoad</key>
+    <true />
+    <key>KeepAlive</key>
+    <dict>
+      <key>SuccessfulExit</key>
+      <false />
+    </dict>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+  </dict>
+</plist>
