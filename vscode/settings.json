@@ -277,13 +277,12 @@
     "sideBar.border": "#000",
 
     // Editor Groups & Tabs
-    // I disabled the tab group using CSS, but just in case that stops
-    // working, also set all colors to transparent
+    // I disabled the tab group using CSS; most tab colors are also transparent.
     "tab.lastPinnedBorder": "#cccccc00",
     "editorGroupHeader.tabsBorder": "#ffffff00",
     "tab.activeBackground": "#1f1f1f00",
     "tab.activeBorderTop": "#005fa800",
-    "tab.activeForeground": "#ffffff00",
+    "tab.activeForeground": "#ffffffaa",
     "tab.border": "#ffffff00",
     "tab.hoverBackground": "#1f1f1f00",
     "tab.inactiveBackground": "#18181800",
@@ -2318,5 +2317,15 @@
   "js/ts.tsserver.log": "verbose",
   "chat.defaultConfiguration": {
     "approvals": "allowAll"
-  }
+  },
+  "extensions.experimental.agentsWindowAutoEnable": ["vscodevim.vim"],
+  "chat.agentHost.copilot.includeCoAuthoredBy": false,
+  "chat.persistentProgressVerbosity": "compact",
+  "sessions.experimental.detailsPosition": "top",
+  "sessions.experimental.floatingDetails": true,
+  "chat.implicitContext.includeActiveEditor": true,
+  "chat.implicitContext.enabled": {
+    "panel": "always"
+  },
+  "chat.implicitContext.suggestedContext": true
 }

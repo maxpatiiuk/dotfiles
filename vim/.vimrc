@@ -103,8 +103,8 @@ set showbreak=…
 " Show vertical line past 80 chars
 set colorcolumn=80
 
-" Hard wrap text at 80 chars
-set textwidth=80
+" Disable hard wrapping
+set textwidth=0
 
 " Show the filename in the window titlebar
 set title

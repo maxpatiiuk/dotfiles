@@ -25,6 +25,7 @@ alias w3="cd ~/3"
 alias w4="cd ~/4"
 alias w5="cd ~/5"
 alias w6="cd ~/6"
+alias w7="cd ~/7"
 alias wv="cd /Volumes/v/1"
 
 function cdawc() {

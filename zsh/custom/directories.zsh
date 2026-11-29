@@ -11,6 +11,7 @@ alias sd="cd ~/g/dotfiles/"
 alias sdp="cd ~/g/private-dotfiles/"
 alias sz="cd ~/g/dotfiles/zsh/custom/"
 alias sn="cd ~/g/code-share/misc/notes/"
+alias sm="cd ~/g/mind-upload/"
 alias d="cd ~/d/"
 
 # cd to repository root

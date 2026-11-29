@@ -163,6 +163,10 @@ launchctl bootout "gui/$(id -u)/uk.patii.max.sync-mind" 2>/dev/null || true
 launchctl enable "gui/$(id -u)/uk.patii.max.sync-mind"
 launchctl bootstrap "gui/$(id -u)" "${HOME}/Library/LaunchAgents/uk.patii.max.sync-mind.plist"
 
+echo "Linking Copilot user instructions"
+mkdir -p "${HOME}/.copilot"
+ln -s "${PWD}/copilot/copilot-instructions.md" "${HOME}/.copilot/copilot-instructions.md"
+
 # I'm opening VSCode on the web
 echo 🔵 Linking VS Code web server launchctl .plist file
 mkdir -p ~/Library/LaunchAgents/

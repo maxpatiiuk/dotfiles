@@ -17,6 +17,7 @@
   whitespace = fix
 [branch]
   sort = -committerdate
+	autoSetupMerge = simple
 [commit]
   gpgsign = true
 [diff]
@@ -82,3 +83,9 @@
   statusHints = false
 [lfs]
   concurrenttransfers = 64
+[credential "https://github.com"]
+	helper = 
+	helper = !/opt/homebrew/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !/opt/homebrew/bin/gh auth git-credential
