@@ -1,9 +1,9 @@
 {
   "name": "@maxpatiiuk/prettier-config",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "type": "module",
   "private": false,
-  "description": "A mostly default prettier configuration with plugins for package.json, tailwind class names, xml files and shell files",
+  "description": "A mostly default Prettier configuration with single quotes and Markdown prose wrapping",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -26,11 +26,5 @@
   ],
   "peerDependencies": {
     "prettier": ">= 3"
-  },
-  "dependencies": {
-    "@prettier/plugin-xml": "^3.4.1",
-    "prettier-plugin-package": "^1.4.0",
-    "prettier-plugin-sh": "^0.14.0",
-    "prettier-plugin-tailwindcss": "^0.6.5"
   }
 }

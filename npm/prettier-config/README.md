@@ -1,7 +1,7 @@
 # Prettier Configuration
 
-A mostly default prettier configuration with plugins for `package.json`,
-Tailwind class names, `.xml` files and shell files
+A mostly default Prettier configuration with single quotes in JavaScript and
+TypeScript and automatic Markdown prose wrapping.
 
 ## Usage
 

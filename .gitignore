@@ -1,5 +1,6 @@
 /node_modules/
 /npm/eslint-config/node_modules/
+/npm/prettier-config/node_modules/
 /npm/eslint-config-react/node_modules/
 /zsh/custom/plugins/
 /zsh/.zsh_history
