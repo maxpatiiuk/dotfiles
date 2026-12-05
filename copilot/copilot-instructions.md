@@ -1,7 +1,11 @@
 Do not comment on github, or close/open/undraft issue/pr unless explicitly
 asked. When asked to address PR comments, do not post a reply comment.
 
-New PRs must be draft. Use max/something branch naming
+New PRs must be draft. Use max/something branch naming. Do not push without
+explicit request, especially on non-draft PRs.
+
+If I mention investigating a pr from different branch, and current worktree has
+no in-progress work, switch branches if needed.
 
 If producing a report file, mention the report file name to the user
 
@@ -10,7 +14,10 @@ and impact. Focus on why over what.
 
 When writing doc, focus on what matters for the audience - do not mention edge
 cases, or implementation details. Details can be code comments or separate
-contributing doc pages
+contributing doc pages.
+
+**Keep doc concise**. Docs should be simple and must not repeat itself or other
+doc. If code error already provides guidance, doc must not repeat it.
 
 When piping git diff into git apply, use --src-prefix=a/ --dst-prefix=b/
 
@@ -33,13 +40,10 @@ not project root. be careful about this. VSCode may also drop `cd ...` in
 run_in_terminal commands - use `pushd` with absolute path instead. pushd is
 silent in this env.
 
-Avoid extremely long one-liner run*in_terminal commands, especially quotes and
+Avoid extremely long one-liner run_in_terminal commands, especially quotes and
 negation to avoid escaping issues. Large heredocs can also be garbled by
-terminal input; use temporary .mjs scripts in node_modules/*/ instead, and
+terminal input; use temporary .mjs scripts in node_modules/_/ instead, and
 remove them after validation.
-
-Avoid parallel run_in_terminal calls: synchronous calls share a terminal and can
-interleave heredocs/output. Parallelize file tools instead.
 
 When needing to use rg, note that it is not installed; use ggrep, find, or zsh
 globbing.
@@ -63,4 +67,4 @@ with `--jq`; pipe slurped JSON to a local parser instead.
 Order functions using stepdown rule - main export near the top, and private
 helpers below in order they are called
 
-rm is aliased to grm -I to expect an interactive prompt
+rm is aliased to grm -I so expect an interactive prompt

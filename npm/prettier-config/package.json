@@ -14,8 +14,8 @@
   "bugs": {
     "url": "https://github.com/maxpatiiuk/dotfiles/issues"
   },
-  "scripts": {
-    "publish": "npm publish --access public"
+  "publishConfig": {
+    "access": "public"
   },
   "main": "prettier.config.js",
   "module": "prettier.config.js",
