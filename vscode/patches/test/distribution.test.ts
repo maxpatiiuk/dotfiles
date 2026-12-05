@@ -261,6 +261,51 @@ test('exposes service failures and rejects unrelated or cross-site requests', as
   );
 });
 
+test('retries DNS and partial archive failures, then reports a sustained outage', async (t) => {
+  let metadataRequests = 0;
+  let archiveRequests = 0;
+  let offline = false;
+  const fixture = await setup(t, async (url, options) => {
+    if (String(url).includes('/api/update/')) {
+      if (++metadataRequests === 1 || offline) {
+        throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } });
+      }
+    } else if (++archiveRequests === 1) {
+      let sent = false;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (sent) {
+              controller.error(
+                new TypeError('terminated', {
+                  cause: { code: 'UND_ERR_SOCKET' },
+                }),
+              );
+            } else {
+              sent = true;
+              controller.enqueue(new Uint8Array([1, 2, 3]));
+            }
+          },
+        }),
+      );
+    }
+    return fetch(url, options);
+  });
+  await fixture.setRelease(firstCommit, validBundle);
+  assert.equal((await fixture.latest()).status, 200);
+  assert.equal(metadataRequests, 2);
+  assert.equal(archiveRequests, 2);
+  await assert.rejects(readFile(fixture.reportPath), { code: 'ENOENT' });
+
+  offline = true;
+  assert.equal((await fixture.latest()).status, 503);
+  assert.equal(metadataRequests, 5);
+  assert.match(
+    await readFile(fixture.reportPath, 'utf8'),
+    /Microsoft update metadata.*ENOTFOUND/,
+  );
+});
+
 test('does not report preparation cancelled by shutdown', async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'vscode-patches-abort-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -364,7 +409,7 @@ test('reports patch module load failures during startup and activation', async (
   }
 });
 
-async function setup(t: TestContext) {
+async function setup(t: TestContext, fetchImpl?: typeof fetch) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'vscode-patches-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const archives = new Map<string, Buffer>();
@@ -404,6 +449,7 @@ async function setup(t: TestContext) {
     port: 0,
     dataDir,
     upstreamUrl,
+    fetchImpl,
     logger,
     report,
   });

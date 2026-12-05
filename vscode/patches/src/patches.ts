@@ -2,10 +2,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { parse, type Class } from 'acorn';
 import { simple } from 'acorn-walk';
+import { chatAutoScrollEdits } from './patches/chat-auto-scroll.ts';
+import { chatCompletionNotificationEdits } from './patches/chat-completion-notifications.ts';
 import {
   reconnectEdits,
   reconnectMarker,
 } from './patches/copilot-remote-continuous-reconnect.ts';
+import { mindUploadQuickOpenEdits } from './patches/mind-upload-quick-open.ts';
 import { windowLocalSessionsEdit } from './patches/window-local-agent-sessions-sidebar.ts';
 import { workspaceDefaultsEdits } from './patches/workspace-ui-defaults.ts';
 
@@ -24,6 +27,9 @@ export function patchWorkbench(source: string): string {
     ...reconnectEdits(tree, classes, source),
     windowLocalSessionsEdit(tree, classes),
     ...workspaceDefaultsEdits(tree, classes, source),
+    ...mindUploadQuickOpenEdits(classes),
+    ...chatCompletionNotificationEdits(classes),
+    ...chatAutoScrollEdits(classes, source),
   ];
   for (const { offset, end = offset, text } of edits.sort(
     (a, b) => b.offset - a.offset,

@@ -14,6 +14,7 @@ import {
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 export interface DistributionOptions {
@@ -171,15 +172,16 @@ async function fetchLatest(
   signal?: AbortSignal,
 ): Promise<Release> {
   const url = `${upstreamUrl}/api/update/${platform}/${quality}/latest`;
-  const response = await fetchImpl(url, {
-    signal: withTimeout(signal, 30_000),
-  });
-  if (!response.ok) {
-    throw new Error(
-      `Microsoft update metadata returned HTTP ${response.status}`,
-    );
-  }
-  const metadata = await response.json();
+  const metadata: unknown = await retryUpstream(
+    'Microsoft update metadata',
+    30_000,
+    signal,
+    async (attemptSignal) => {
+      const response = await fetchImpl(url, { signal: attemptSignal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    },
+  );
   if (
     !metadata ||
     typeof metadata !== 'object' ||
@@ -310,27 +312,31 @@ async function downloadArchive(
   signal?: AbortSignal,
 ) {
   const url = `${upstreamUrl}/commit:${release.commit}/${platform}/${quality}`;
-  const response = await fetchImpl(url, {
-    signal: withTimeout(signal, 600_000),
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(
-      `Microsoft archive download returned HTTP ${response.status}`,
-    );
-  }
-  const hash = createHash('sha256');
-  const hasher = new Transform({
-    transform(chunk, encoding, callback) {
-      hash.update(chunk);
-      callback(null, chunk);
+  const sha256 = await retryUpstream(
+    'Microsoft archive download',
+    600_000,
+    signal,
+    async (attemptSignal) => {
+      const response = await fetchImpl(url, { signal: attemptSignal });
+      if (!response.ok || !response.body) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const hash = createHash('sha256');
+      const hasher = new Transform({
+        transform(chunk, encoding, callback) {
+          hash.update(chunk);
+          callback(null, chunk);
+        },
+      });
+      await pipeline(
+        Readable.fromWeb(response.body),
+        hasher,
+        createWriteStream(target, { mode: 0o600 }),
+      );
+      return hash.digest('hex');
     },
-  });
-  await pipeline(
-    Readable.fromWeb(response.body),
-    hasher,
-    createWriteStream(target, { flags: 'wx', mode: 0o600 }),
   );
-  if (hash.digest('hex') !== release.sha256) {
+  if (sha256 !== release.sha256) {
     throw new Error(
       'Microsoft archive SHA-256 does not match its update metadata',
     );
@@ -448,10 +454,52 @@ function hashString(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function withTimeout(
-  signal: AbortSignal | undefined,
+async function retryUpstream<T>(
+  stage: string,
   milliseconds: number,
-): AbortSignal {
-  const timeout = AbortSignal.timeout(milliseconds);
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+  signal: AbortSignal | undefined,
+  read: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(milliseconds);
+    try {
+      return await read(signal ? AbortSignal.any([signal, timeout]) : timeout);
+    } catch (error) {
+      signal?.throwIfAborted();
+      const code = upstreamTransportCode(error);
+      if (!code || attempt === 2) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`${stage}: ${message}${code ? ` (${code})` : ''}`, {
+          cause: error,
+        });
+      }
+    }
+    await delay(500 * 2 ** attempt, undefined, { signal });
+  }
+}
+
+function upstreamTransportCode(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return;
+  if (error.name === 'TimeoutError') return error.name;
+  for (const candidate of [error, error.cause]) {
+    if (!candidate || typeof candidate !== 'object' || !('code' in candidate))
+      continue;
+    const { code } = candidate;
+    if (
+      typeof code === 'string' &&
+      [
+        'ENOTFOUND',
+        'EAI_AGAIN',
+        'EHOSTUNREACH',
+        'ENETUNREACH',
+        'ETIMEDOUT',
+        'ECONNREFUSED',
+        'ECONNRESET',
+        'UND_ERR_CONNECT_TIMEOUT',
+        'UND_ERR_SOCKET',
+      ].includes(code)
+    )
+      return code;
+  }
 }

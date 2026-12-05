@@ -48,7 +48,8 @@
 [submodule]
   recurse = true
 [credential]
-  helper = !git credential-$([ "$(uname 2> /dev/null)" = "Darwin" ] && echo "osxkeychain" || echo "store") "$@"
+  helper =
+  helper = "!f() { if [ \"$(uname)\" = Darwin ]; then /Library/Developer/CommandLineTools/usr/libexec/git-core/git-credential-osxkeychain \"$@\"; else git credential-store \"$@\"; fi; }; f"
 [help]
   autocorrect = immediate
 [color "status"]

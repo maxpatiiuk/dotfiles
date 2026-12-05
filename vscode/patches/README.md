@@ -11,6 +11,7 @@ The service currently handles only `server-darwin-arm64-web/stable`.
 From this directory, install dependencies and start the update service:
 
 ```sh
+rm -rf "$HOME/.cache/vscode-patches-defaults-v1" "$HOME/.cache/vscode-patches-defaults-v1-portable"
 npm ci --ignore-scripts
 npm start -- --port 48008 --data-dir "$HOME/.cache/vscode-patches-defaults-v1"
 ```

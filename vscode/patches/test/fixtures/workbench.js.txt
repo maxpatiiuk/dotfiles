@@ -134,3 +134,77 @@ class ViewDescriptorService {
   set viewCustomizations(value) { this.saved = JSON.stringify(value); }
 }
 globalThis.createViews = (saved, sessions) => new ViewDescriptorService(saved, sessions);
+
+class QuickOpen {
+  constructor(folders) {
+    this.contextService = { getWorkspace: () => ({ folders }) };
+  }
+  doGetPicks(input) {
+    const query = { original: input, normalized: input, containsPathSeparator: input.includes('/') };
+    const history = this.getEditorHistoryPicks(query);
+    return { history, ...this.getAdditionalPicks(query) };
+  }
+  getEditorHistoryPicks(query) {
+    return query.containsPathSeparator;
+  }
+  getAdditionalPicks(query) {
+    return { lookup: this.getFilePicks(query), pathScoring: query.containsPathSeparator };
+  }
+  getFilePicks(query) {
+    return { input: query.original, literalPath: this.getRelativePathFileResults(query) };
+  }
+  getRelativePathFileResults(query) {
+    return query.containsPathSeparator;
+  }
+}
+globalThis.createQuickOpen = folders => new QuickOpen(folders);
+
+class ChatWindowNotifier {
+  _trackModel() {}
+  _clearNotification() {}
+  async _notifyIdleIfNeeded(model, idle, watchingSince) {
+    if (!(model.lastRequest?.response?.completionTimestamp >= watchingSince) || !idle) return;
+    await this.delay?.();
+    const focused = this.window.document.hasFocus();
+    if (focused) return;
+    this._clearNotification(model.sessionResource);
+    this.showToast(model);
+  }
+}
+globalThis.createChatWindowNotifier = (hasFocus, showToast) => {
+  const notifier = new ChatWindowNotifier();
+  notifier.window = { document: { hasFocus } };
+  notifier.showToast = showToast;
+  return notifier;
+};
+
+class ChatListWidget {
+  _autoScrollHolds = { isHeld: false };
+  scrollTop = 0;
+  get isAutoScrollHeld() { return this._autoScrollHolds.isHeld; }
+  acquireAutoScrollHold() {}
+  _withPersistedAutoScroll(update) {
+    const atBottom = !this.isAutoScrollHeld && this.scrollTop === this.bottom;
+    update();
+    if (atBottom) this.scrollToEnd();
+  }
+  scrollToEnd() { this.scrollTop = this.bottom; }
+}
+class ChatWidget {
+  listWidget = new ChatListWidget();
+  open(bottom) {
+    this.listWidget.bottom = bottom;
+    this.listWidget.scrollToEnd();
+  }
+  restoreViewState(scrollTop) { this.listWidget.scrollTop = scrollTop; }
+  stream(bottom) {
+    this.listWidget._withPersistedAutoScroll(() => { this.listWidget.bottom = bottom; });
+  }
+  addRequest() {
+    if (!this.listWidget.isAutoScrollHeld) this.listWidget.scrollToEnd();
+  }
+  layoutDynamicChatTreeItemMode() {
+    this.listWidget.scrollToEnd();
+  }
+}
+globalThis.createChatWidget = () => new ChatWidget();
