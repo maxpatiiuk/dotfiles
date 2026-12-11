@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
 import {
@@ -58,6 +58,10 @@ export const quality = 'stable';
 const officialUpdateService = 'https://update.code.visualstudio.com';
 const execFileAsync = promisify(execFile);
 const workbenchPath = 'out/vs/code/browser/workbench/workbench.js';
+const offlineRetryDelay = 60_000;
+const preparationFailure = 'VS Code patch preparation failed';
+
+class UpstreamTransportError extends Error {}
 
 export async function createDistribution({
   dataDir,
@@ -66,15 +70,14 @@ export async function createDistribution({
   patchRevision: requestedRevision,
   signal,
   logger = console,
-}: DistributionOptions) {
+  report,
+}: DistributionOptions & {
+  report?: (context: string, error: unknown) => Promise<void>;
+}) {
   // Load patch modules here so entry points can report import failures.
   const { getPatchRevision, patchWorkbench } = await import('./patches.ts');
   const patchRevision = requestedRevision ?? getPatchRevision();
   await mkdir(path.join(dataDir, 'releases'), { recursive: true, mode: 0o700 });
-  const pending = new Map<
-    string,
-    { sha256: string; promise: Promise<ReleaseManifest> }
-  >();
   const verified = new Map<string, VerifiedArchive>();
   const status: {
     patchRevision: string;
@@ -87,24 +90,25 @@ export async function createDistribution({
     lastPrepared: null,
     lastError: null,
   };
+  const latestFile = path.join(dataDir, 'latest');
+  let outage: { reported: boolean } | undefined;
+  let retryTimer: NodeJS.Timeout | undefined;
+  let refresh: ReturnType<typeof updateLatest> | undefined;
+  signal?.addEventListener('abort', stopRetry, { once: true });
 
   return {
     getStatus() {
-      return { ...status, preparing: [...pending.keys()] };
+      return { ...status };
     },
 
     async latest() {
+      if (!outage) return refreshLatest();
       try {
-        const release = await fetchLatest(upstreamUrl, fetchImpl, signal);
-        const manifest = await prepare(release);
-        status.lastPrepared = manifest.commit;
-        status.lastError = null;
-        return { version: manifest.commit, name: manifest.name };
+        const cached = await readLatest();
+        if (!cached) throw new Error('No verified VS Code release to serve');
+        return cached;
       } catch (error) {
-        status.lastError =
-          error instanceof Error ? error.message : String(error);
-        logger.error('VS Code patch preparation failed:', error);
-        throw error;
+        return failLatest(error);
       }
     },
 
@@ -118,6 +122,103 @@ export async function createDistribution({
       );
     },
   };
+
+  function refreshLatest() {
+    return (refresh ??= updateLatest().finally(() => {
+      refresh = undefined;
+    }));
+  }
+
+  async function updateLatest() {
+    let manifest: ReleaseManifest;
+    try {
+      const release = await fetchLatest(upstreamUrl, fetchImpl, signal);
+      manifest = await prepare(release);
+      signal?.throwIfAborted();
+      if (manifest.commit !== status.lastPrepared) {
+        await writeLatestCommit(latestFile, manifest.commit);
+      }
+    } catch (error) {
+      if (
+        report &&
+        error instanceof UpstreamTransportError &&
+        !signal?.aborted
+      ) {
+        let cached;
+        try {
+          cached = await readLatest();
+        } catch (cacheError) {
+          return failLatest(cacheError);
+        }
+        if (cached) {
+          status.lastPrepared = cached.version;
+          status.lastError = error.message;
+          scheduleRetry();
+          if (!outage) {
+            outage = { reported: false };
+            logger.error(
+              'Upstream VS Code unavailable; serving the verified release:',
+              error,
+            );
+          } else if (!outage.reported) {
+            outage.reported = true;
+            await report(
+              'VS Code update service remains unreachable; serving the verified release',
+              error,
+            );
+          }
+          return cached;
+        }
+      }
+      return failLatest(error);
+    }
+
+    status.lastPrepared = manifest.commit;
+    status.lastError = null;
+    outage = undefined;
+    stopRetry();
+    return { version: manifest.commit, name: manifest.name };
+  }
+
+  async function readLatest() {
+    const commit = status.lastPrepared ?? (await readLatestCommit(latestFile));
+    if (!commit) return;
+    const release = await readRelease(dataDir, commit, verified);
+    if (!release || release.manifest.patchRevision !== patchRevision) {
+      throw new Error(
+        `Cached VS Code release ${commit} is missing or uses a different patch revision`,
+      );
+    }
+    return { version: commit, name: release.manifest.name };
+  }
+
+  async function failLatest(error: unknown): Promise<never> {
+    if (!signal?.aborted) {
+      outage = undefined;
+      stopRetry();
+      status.lastError = error instanceof Error ? error.message : String(error);
+      logger.error(`${preparationFailure}:`, error);
+      await report?.(preparationFailure, error);
+    }
+    throw error;
+  }
+
+  function scheduleRetry() {
+    if (signal?.aborted) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      void refreshLatest().catch((error: unknown) => {
+        if (!signal?.aborted)
+          logger.error('Background VS Code update check failed:', error);
+      });
+    }, offlineRetryDelay);
+    retryTimer.unref();
+  }
+
+  function stopRetry() {
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+  }
 
   async function prepare(release: Release): Promise<ReleaseManifest> {
     const existing = await readRelease(dataDir, release.commit, verified);
@@ -135,35 +236,50 @@ export async function createDistribution({
       return existing.manifest;
     }
 
-    const inProgress = pending.get(release.commit);
-    if (inProgress) {
-      if (inProgress.sha256 !== release.sha256) {
-        throw new Error(
-          'Concurrent requests disagree on the upstream archive checksum',
-        );
-      }
-      return inProgress.promise;
-    }
-
     logger.info(`Preparing VS Code ${release.name} (${release.commit})`);
-    const promise = buildRelease({
-      dataDir,
-      upstreamUrl,
-      fetchImpl,
-      patchRevision,
-      patchWorkbench,
-      release,
-      signal,
-    });
-    pending.set(release.commit, { sha256: release.sha256, promise });
+    status.preparing = [release.commit];
     try {
-      const manifest = await promise;
+      const manifest = await buildRelease({
+        dataDir,
+        upstreamUrl,
+        fetchImpl,
+        patchRevision,
+        patchWorkbench,
+        release,
+        signal,
+      });
       logger.info(`Prepared VS Code ${manifest.name} (${manifest.commit})`);
       return manifest;
     } finally {
-      pending.delete(release.commit);
+      status.preparing = [];
     }
   }
+}
+
+async function writeLatestCommit(file: string, commit: string) {
+  const temporary = `${file}.${randomUUID()}`;
+  try {
+    await writeFile(temporary, `${commit}\n`, { mode: 0o600 });
+    await rename(temporary, file);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
+async function readLatestCommit(file: string) {
+  let commit: string;
+  try {
+    commit = (await readFile(file, 'utf8')).trim();
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return;
+    }
+    throw error;
+  }
+  if (!/^[a-f0-9]{40}$/.test(commit)) {
+    throw new Error('Cached VS Code release has an invalid commit');
+  }
+  return commit;
 }
 
 async function fetchLatest(
@@ -470,7 +586,8 @@ async function retryUpstream<T>(
       const code = upstreamTransportCode(error);
       if (!code || attempt === 2) {
         const message = error instanceof Error ? error.message : String(error);
-        throw new Error(`${stage}: ${message}${code ? ` (${code})` : ''}`, {
+        const Failure = code ? UpstreamTransportError : Error;
+        throw new Failure(`${stage}: ${message}${code ? ` (${code})` : ''}`, {
           cause: error,
         });
       }

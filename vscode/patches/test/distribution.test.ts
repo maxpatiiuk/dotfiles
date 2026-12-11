@@ -19,6 +19,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { platform, quality } from '../src/distribution.ts';
@@ -261,13 +262,12 @@ test('exposes service failures and rejects unrelated or cross-site requests', as
   );
 });
 
-test('retries DNS and partial archive failures, then reports a sustained outage', async (t) => {
+test('retries DNS and partial archive failures on the first update check', async (t) => {
   let metadataRequests = 0;
   let archiveRequests = 0;
-  let offline = false;
   const fixture = await setup(t, async (url, options) => {
     if (String(url).includes('/api/update/')) {
-      if (++metadataRequests === 1 || offline) {
+      if (++metadataRequests === 1) {
         throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } });
       }
     } else if (++archiveRequests === 1) {
@@ -296,14 +296,87 @@ test('retries DNS and partial archive failures, then reports a sustained outage'
   assert.equal(metadataRequests, 2);
   assert.equal(archiveRequests, 2);
   await assert.rejects(readFile(fixture.reportPath), { code: 'ENOENT' });
+});
 
+test(
+  'serves a verified release through a DNS outage after restart and refreshes in the background',
+  { timeout: 15_000 },
+  async (t) => {
+    const fixture = await setup(t);
+    await fixture.setRelease(firstCommit, validBundle);
+    assert.equal((await fixture.latest()).status, 200);
+    await fixture.setRelease(secondCommit, validBundle);
+
+    let offline = true;
+    const reported = Promise.withResolvers<void>();
+    const restarted = await startServer({
+      port: 0,
+      dataDir: fixture.dataDir,
+      upstreamUrl: fixture.upstreamUrl,
+      logger: fixture.logger,
+      report: async (context, error) => {
+        await fixture.report(context, error);
+        reported.resolve();
+      },
+      fetchImpl: async (url, options) => {
+        if (offline) {
+          throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } });
+        }
+        return fetch(url, options);
+      },
+    });
+    t.after(() => closeServer(restarted.server));
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+
+    const url = `${serverUrl(restarted.server)}/api/latest/${platform}/${quality}`;
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    assert.deepStrictEqual(await response.json(), {
+      version: firstCommit,
+      name: '1.0.0',
+    });
+    assert.match(
+      restarted.distribution.getStatus().lastError ?? '',
+      /ENOTFOUND/,
+    );
+    await assert.rejects(readFile(fixture.reportPath), { code: 'ENOENT' });
+
+    t.mock.timers.tick(60_000);
+    await reported.promise;
+    const report = await readFile(fixture.reportPath, 'utf8');
+    assert.match(report, /remains unreachable[\s\S]*ENOTFOUND/);
+
+    offline = false;
+    t.mock.timers.tick(60_000);
+    while (restarted.distribution.getStatus().lastPrepared !== secondCommit) {
+      await delay(20, undefined, { signal: t.signal });
+    }
+    assert.equal(restarted.distribution.getStatus().lastError, null);
+    assert.equal(fixture.downloads.get(secondCommit), 1);
+    assert.equal(await readFile(fixture.reportPath, 'utf8'), report);
+  },
+);
+
+test('does not advertise a corrupted cached archive during a DNS outage', async (t) => {
+  let offline = false;
+  const fixture = await setup(t, async (url, options) => {
+    if (offline) {
+      throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } });
+    }
+    return fetch(url, options);
+  });
+  await fixture.setRelease(firstCommit, validBundle);
+  assert.equal((await fixture.latest()).status, 200);
+  const file = path.join(
+    fixture.dataDir,
+    'releases',
+    firstCommit,
+    'patched.zip',
+  );
+  await writeFile(file, Buffer.alloc((await stat(file)).size));
   offline = true;
   assert.equal((await fixture.latest()).status, 503);
-  assert.equal(metadataRequests, 5);
-  assert.match(
-    await readFile(fixture.reportPath, 'utf8'),
-    /Microsoft update metadata.*ENOTFOUND/,
-  );
+  assert.match(await readFile(fixture.reportPath, 'utf8'), /archive SHA-256/);
 });
 
 test('does not report preparation cancelled by shutdown', async (t) => {

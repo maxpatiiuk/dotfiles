@@ -42,6 +42,28 @@ globalThis.createRemoteService = (connection, logService) => new RemoteService(
 );
 globalThis.createOtherClient = () => new Protocol('other', () => {}, {});
 
+const AgentHostError = { NotFound: -32008, SessionNotFound: -32001, PermissionDenied: -32009 };
+class ProtocolError extends Error {
+  constructor(code) { super('Agent host rejected the request'); this.code = code; }
+}
+class ProvisionalSessions {
+  constructor(host) { this.host = host; }
+  async tryRebind(staleSession, draft) {
+    const subscription = this.host.subscribe(staleSession);
+    try {
+      await subscription.update(draft.config);
+      return staleSession;
+    } catch (error) {
+      if (!(error instanceof ProtocolError) || error.code !== AgentHostError.NotFound) throw error;
+    } finally {
+      subscription.dispose();
+    }
+    return this.host.createSession(draft);
+  }
+  _reconcileGeneration() {}
+}
+globalThis.createProvisionalSessions = host => new ProvisionalSessions(host);
+
 function configurationTargetToString(target) {
   switch (target) {
     case 4: return 'USER_REMOTE';

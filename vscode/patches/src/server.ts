@@ -25,6 +25,10 @@ export async function startServer({
   if (typeof report !== 'function') {
     throw new Error('A failure reporter is required');
   }
+  const lifetime = new AbortController();
+  signal = signal
+    ? AbortSignal.any([signal, lifetime.signal])
+    : lifetime.signal;
   const distribution = await createDistribution({
     dataDir,
     upstreamUrl,
@@ -32,6 +36,7 @@ export async function startServer({
     patchRevision,
     signal,
     logger,
+    report,
   });
   const server = http.createServer((request, response) => {
     handleRequest(
@@ -59,6 +64,7 @@ export async function startServer({
       }
     });
   });
+  server.once('close', () => lifetime.abort());
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', () => {
@@ -101,10 +107,7 @@ async function handleRequest(
   if (request.url === `/api/latest/${platform}/${quality}`) {
     try {
       sendJson(response, 200, await distribution.latest());
-    } catch (error) {
-      if (!signal?.aborted) {
-        await report('VS Code patch preparation failed', error);
-      }
+    } catch {
       response.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
       response.end(
         'VS Code patch preparation failed; see the service log and /status.\n',

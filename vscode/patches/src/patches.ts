@@ -4,6 +4,7 @@ import { parse, type Class } from 'acorn';
 import { simple } from 'acorn-walk';
 import { chatAutoScrollEdits } from './patches/chat-auto-scroll.ts';
 import { chatCompletionNotificationEdits } from './patches/chat-completion-notifications.ts';
+import { draftSessionRecoveryEdit } from './patches/copilot-draft-session-recovery.ts';
 import {
   reconnectEdits,
   reconnectMarker,
@@ -25,6 +26,7 @@ export function patchWorkbench(source: string): string {
   });
   const edits: { offset: number; end?: number; text: string }[] = [
     ...reconnectEdits(tree, classes, source),
+    draftSessionRecoveryEdit(classes, source),
     windowLocalSessionsEdit(tree, classes),
     ...workspaceDefaultsEdits(tree, classes, source),
     ...mindUploadQuickOpenEdits(classes),
